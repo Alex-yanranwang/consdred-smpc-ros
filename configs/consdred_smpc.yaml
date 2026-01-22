@@ -1,0 +1,55 @@
+# NOTE: Prefer using configs/consdred_smpc_sim.yaml (simulation) or configs/consdred_smpc_exp.yaml (real flight).
+control_rate_hz: 20
+mpc_horizon: 20
+mass: 1.0
+gravity: 9.81
+yaw_ref: 0.0
+kp_pos: 6.0
+kd_vel: 4.0
+use_cvxpy_qp: false
+qp_u_max: 15.0
+disturbance_dim: 3
+disturbance_act_limit: 5.0
+device: cpu
+n_quantiles: 32
+gamma: 0.99
+tau_polyak: 0.005
+actor_lr: 0.0001
+critic_lr: 0.001
+batch_size: 256
+replay_size: 200000
+exploration_noise: 0.1
+cost_limit: 0.05
+tolerance_eta: 0.0
+train_online: true
+checkpoint_dir: ~/.ros/consdred_smpc/checkpoints
+checkpoint_every_steps: 2000
+reward_w_pos: 1.0
+reward_w_vel: 0.1
+cost_w_wmag: 0.05
+use_smpc_qp: true
+max_vel: 2.0
+max_acc: 6.0
+corridor_xyz:
+- 1.0
+- 1.0
+- 0.5
+smpc_n_scenarios: 16
+smpc_Qp: 10.0
+smpc_Qv: 2.0
+smpc_R: 0.1
+smpc_RL: 0.1
+smpc_a_nom_max: 6.0
+smpc_L_min: -0.5
+smpc_L_max: 0.5
+smpc_w_std:
+- 0.5
+- 0.5
+- 0.8
+
+output_mode: so3
+
+# SADF lower-block Toeplitz lags
+sadf_lags: 5
+sadf_L_min: -0.5
+sadf_L_max: 0.5

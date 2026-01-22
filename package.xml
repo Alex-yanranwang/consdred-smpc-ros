@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<package format="2">
+  <name>consdred_smpc_ros</name>
+  <version>0.1.0</version>
+  <description>ConsDRED-SMPC reproduction node for A-Framework-for-Robot-Autonomy (EGO-Planner SO3 sim).</description>
+
+  <maintainer email="maintainer@example.com">Maintainer</maintainer>
+  <license>MIT</license>
+
+  <buildtool_depend>catkin</buildtool_depend>
+
+  <depend>rospy</depend>
+  <depend>std_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>sensor_msgs</depend>
+
+  <depend>quadrotor_msgs</depend>
+
+  <export/>
+</package>
