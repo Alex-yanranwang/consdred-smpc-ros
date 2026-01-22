@@ -191,7 +191,7 @@ roslaunch consdred_smpc_ros consdred_smpc_realflight.launch   max_vel:=0.5   max
 
 Please cite the original paper if used in academic work:
 
-- Y. Wang et al., “Trustworthy Reinforcement Learning for Quadrotor UAV Tracking Control Systems”, arXiv:2302.11694.
+- Wang, Yanran, and David Boyle. "Constrained reinforcement learning using distributional representation for trustworthy quadrotor UAV tracking control." IEEE Transactions on Automation Science and Engineering (2024).
 
 ---
 
