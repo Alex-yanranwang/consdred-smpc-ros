@@ -62,13 +62,15 @@ class SADFSMPCQP:
                  max_acc: float,
                  corridor_xyz: np.ndarray,
                  n_scenarios: int,
+                 w_std: np.ndarray,
                  Qp: float,
                  Qv: float,
                  R: float,
-                 RL: float,
-                 a_nom_max: float,
+                 Ra: float,
+                 lags: int,
                  L_min: float,
                  L_max: float,
+                 a_nom_max: float = None,
                  seed: int = 0):
         self.dt = float(dt)
         self.H = int(horizon)
@@ -77,11 +79,13 @@ class SADFSMPCQP:
         self.max_acc = float(max_acc)
         self.corridor = np.asarray(corridor_xyz, dtype=float).reshape(3)
         self.n_scen = int(n_scenarios)
+        self.w_std = np.asarray(w_std, dtype=float).reshape(3)
         self.Qp = float(Qp)
         self.Qv = float(Qv)
         self.R = float(R)
-        self.RL = float(RL)
-        self.a_nom_max = float(a_nom_max)
+        self.Ra = float(Ra)
+        self.lags = int(max(1, min(lags, self.H)))
+        self.a_nom_max = float(self.max_acc if a_nom_max is None else a_nom_max)
         self.L_min = float(L_min)
         self.L_max = float(L_max)
         self.rng = np.random.default_rng(int(seed))
@@ -104,7 +108,7 @@ class SADFSMPCQP:
               v_ref0: np.ndarray,
               a_ref0: np.ndarray,
               w_mean: np.ndarray,
-              w_std: np.ndarray):
+              w_std: np.ndarray = None):
         """Solve QP and return the first-step acceleration command u0 (world frame).
 
         Returns:
@@ -123,6 +127,7 @@ class SADFSMPCQP:
         p_ref, v_ref = self._build_ref_horizon(p_ref0, v_ref0, a_ref0)
 
         # sample disturbance scenarios (force) and convert to accel
+        w_std = self.w_std if w_std is None else np.asarray(w_std).reshape(3)
         w_s = sample_w_force_scenarios(w_mean, w_std, self.H, self.n_scen, self.rng)  # [S,H,3]
         a_w_s = w_s / self.m  # [S,H,3]
 
@@ -130,7 +135,7 @@ class SADFSMPCQP:
 
         # decision vars
         v_nom = cp.Variable((H, 3))      # nominal accel
-        L_lag = cp.Variable((H, 3))      # Toeplitz lag vectors L_0..L_{H-1}
+        L_lag = cp.Variable((self.lags, 3))      # Toeplitz lag vectors L_0..L_{lags-1}
 
         constraints = []
 
@@ -150,6 +155,8 @@ class SADFSMPCQP:
                 fb = 0
                 for j in range(k+1):
                     lag = k - j
+                    if lag >= self.lags:
+                        continue
                     fb += cp.multiply(L_lag[lag, :], a_w_s[s, j, :])  # elementwise == diag(L)*a_w
                 u_k = v_nom[k, :] + fb
 
@@ -175,7 +182,7 @@ class SADFSMPCQP:
                 v.append(v_next)
 
         # regularize L to avoid crazy feedback
-        cost += self.RL * cp.sum_squares(L_lag)
+        cost += self.Ra * cp.sum_squares(L_lag)
 
         prob = cp.Problem(cp.Minimize(cost), constraints)
         prob.solve(solver=cp.OSQP, warm_start=True, verbose=False)
