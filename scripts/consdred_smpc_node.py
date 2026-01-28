@@ -274,10 +274,10 @@ class ConsDREDSMPCNode:
                     a_cmd, info = self.smpc.solve(p, v, p_ref, v_ref, a_ref, w_mean)
                 except Exception as e:
                     rospy.logwarn_throttle(1.0, "SMPC QP failed (%s). Falling back to PD.", e)
-                    a_cmd = self.simple_tracker.compute_force(p, v, p_ref, v_ref, w_mean) / max(self.mass, 1e-6) - np.array([0,0,self.gravity], dtype=np.float32)
+                    a_cmd = self.simple_tracker.compute_force(p, v, p_ref, v_ref, a_ref, w_mean) / max(self.mass, 1e-6) - np.array([0,0,self.gravity], dtype=np.float32)
             else:
                 # PD tracker gives force; convert to acceleration command
-                f = self.simple_tracker.compute_force(p, v, p_ref, v_ref, w_mean)
+                f = self.simple_tracker.compute_force(p, v, p_ref, v_ref, a_ref, w_mean)
                 a_cmd = f / max(self.mass, 1e-6) - np.array([0, 0, self.gravity], dtype=np.float32)
 
             # Clip to max_acc (component-wise)
