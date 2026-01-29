@@ -67,8 +67,17 @@ pip3 install -r src/consdred_smpc_ros/requirements.txt
 ---
 ## Citation
 Please cite the original paper if used in academic work:
-
-- Wang, Yanran, and David Boyle. "Constrained reinforcement learning using distributional representation for trustworthy quadrotor UAV tracking control." IEEE Transactions on Automation Science and Engineering (2024). LINK: https://arxiv.org/pdf/2302.11694
+<div class="container is-max-desktop content">
+<pre><code>@article{wang2024constrained,
+      title={Constrained Reinforcement Learning Using Distributional Representation for Trustworthy Quadrotor UAV Tracking Control},
+      author={Wang, Yanran and Boyle, David},
+      journal={IEEE Transactions on Automation Science and Engineering},
+      year={2024},
+      publisher={IEEE},
+      pages={1-18},
+      doi={10.1109/TASE.2024.3432405}
+    }</code></pre>
+</div>
 
 ---
 ## Credits
