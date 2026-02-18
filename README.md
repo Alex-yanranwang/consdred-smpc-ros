@@ -1,7 +1,7 @@
 ## ConsDRED-SMPC for A-Framework-for-Robot-Autonomy (Simulation & Real Flight)
 
 This repository is a ROS Noetic catkin package that implements **ConsDRED-SMPC**
-(*Trustworthy Reinforcement Learning for Quadrotor UAV Tracking Control Systems*, arXiv:2302.11694),
+(*Trustworthy Reinforcement Learning for Quadrotor UAV Tracking Control Systems*, IEEE Transactions on Automation Science and Engineering, 2024, 22: 5877-5894),
 designed to integrate **without modifying** the original framework:
 
 - https://github.com/Alex-yanranwang/A-Framework-for-Robot-Autonomy
