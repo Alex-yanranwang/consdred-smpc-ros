@@ -1,46 +1,22 @@
-from dataclasses import dataclass
 import numpy as np
 
 
-@dataclass
-class Batch:
-    obs: np.ndarray
-    act: np.ndarray
-    rew: np.ndarray
-    cost: np.ndarray
-    next_obs: np.ndarray
-    done: np.ndarray
-
-
 class ReplayBuffer:
-    def __init__(self, obs_dim: int, act_dim: int, size: int):
-        self.obs_buf = np.zeros((size, obs_dim), dtype=np.float32)
-        self.next_obs_buf = np.zeros((size, obs_dim), dtype=np.float32)
-        self.act_buf = np.zeros((size, act_dim), dtype=np.float32)
-        self.rew_buf = np.zeros((size,), dtype=np.float32)
-        self.cost_buf = np.zeros((size,), dtype=np.float32)
-        self.done_buf = np.zeros((size,), dtype=np.float32)
-        self.max_size = size
-        self.ptr = 0
-        self.size = 0
+    """Rows are [s(16), w(3), r(1), costs(2), s'(16), terminal(1)]."""
 
-    def store(self, obs, act, rew, cost, next_obs, done):
-        self.obs_buf[self.ptr] = obs
-        self.act_buf[self.ptr] = act
-        self.rew_buf[self.ptr] = rew
-        self.cost_buf[self.ptr] = cost
-        self.next_obs_buf[self.ptr] = next_obs
-        self.done_buf[self.ptr] = done
-        self.ptr = (self.ptr + 1) % self.max_size
-        self.size = min(self.size + 1, self.max_size)
+    def __init__(self, capacity, rng):
+        self.data = np.empty((capacity, 39), dtype=np.float32)
+        self.cursor = self.size = 0
+        self.rng = rng
 
-    def sample_batch(self, batch_size: int) -> Batch:
-        idxs = np.random.randint(0, self.size, size=batch_size)
-        return Batch(
-            obs=self.obs_buf[idxs],
-            act=self.act_buf[idxs],
-            rew=self.rew_buf[idxs],
-            cost=self.cost_buf[idxs],
-            next_obs=self.next_obs_buf[idxs],
-            done=self.done_buf[idxs],
-        )
+    def push(self, obs, action, reward, costs, successor, done):
+        rows = np.column_stack((obs, action, reward, costs, successor, done))
+        n = len(rows)
+        if n > len(self.data):
+            raise ValueError("Replay capacity smaller than batch of transitions")
+        self.data[(self.cursor + np.arange(n)) % len(self.data)] = rows
+        self.cursor = (self.cursor + n) % len(self.data)
+        self.size = min(self.size + n, len(self.data))
+
+    def sample(self, n):
+        return self.data[self.rng.integers(self.size, size=n)]

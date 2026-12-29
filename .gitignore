@@ -21,3 +21,8 @@ runs/
 .vscode/
 .idea/
 .DS_Store
+!models/actor.pt
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+!results/variants/*/actor.pt

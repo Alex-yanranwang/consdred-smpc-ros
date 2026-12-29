@@ -1,0 +1,31 @@
+{
+  "base_seed": 3100000,
+  "scenario_seeds": [
+    3100001,
+    3100002,
+    3100003
+  ],
+  "counts": [
+    60,
+    80,
+    80
+  ],
+  "sha256": "a298b29a11eec62c683d525d8b2d723128d8d5f717f59f0a64ed1c709a2f1527",
+  "episode": 40,
+  "updates": 394,
+  "config": {
+    "width": 32,
+    "quantiles": 16,
+    "batch": 128,
+    "capacity": 1000000,
+    "gamma": 0.998,
+    "actor_lr": 0.001,
+    "critic_lr": 0.001,
+    "polyak": 0.005,
+    "noise": 0.35,
+    "residual_limit": 1.5,
+    "gain_bound": 0.6,
+    "cost_limit": 50.0,
+    "tolerance": 5.0
+  }
+}

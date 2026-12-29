@@ -1,25 +1,19 @@
 <launch>
   <arg name="drone_id" default="0"/>
-  <arg name="output_mode" default="so3"/>
   <arg name="max_vel" default="2.0"/>
   <arg name="max_acc" default="6.0"/>
-
-  <!-- Config profile: sim or exp -->
-  <arg name="profile" default="sim"/>
-
+  <arg name="checkpoint" default="$(find consdred_smpc_ros)/models/actor.pt"/>
+  <arg name="wind_source" default="odometry"/>
+  <arg name="wind_topic" default="/external_acceleration"/>
   <node pkg="consdred_smpc_ros" type="consdred_smpc_node.py" name="consdred_smpc" output="screen">
-    <rosparam command="load" file="$(find consdred_smpc_ros)/configs/consdred_smpc_$(arg profile).yaml"/>
-
-    <param name="output_mode" value="$(arg output_mode)"/>
+    <rosparam command="load" file="$(find consdred_smpc_ros)/configs/consdred_smpc_sim.yaml"/>
+    <param name="checkpoint_path" value="$(arg checkpoint)" type="str"/>
     <param name="max_vel" value="$(arg max_vel)"/>
     <param name="max_acc" value="$(arg max_acc)"/>
-
-    <!-- A-Framework simulator topic convention -->
+    <param name="wind_source" value="$(arg wind_source)"/>
+    <remap from="/external_acceleration" to="$(arg wind_topic)"/>
     <remap from="/odom" to="drone_$(arg drone_id)_visual_slam/odom"/>
     <remap from="/pos_cmd" to="drone_$(arg drone_id)_planning/pos_cmd"/>
     <remap from="/so3_cmd" to="drone_$(arg drone_id)_so3_cmd"/>
-
-    <!-- Optional path reference -->
-    <remap from="/reference_path" to="drone_$(arg drone_id)_planning/reference_path"/>
   </node>
 </launch>

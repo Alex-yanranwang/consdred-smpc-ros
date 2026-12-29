@@ -1,0 +1,26 @@
+<launch>
+  <!-- Run independently of poscmd_2_odom and the stock SO3 nodelet. -->
+  <arg name="case" default="1"/>
+  <arg name="drone_id" default="0"/>
+  <node pkg="so3_quadrotor_simulator" type="quadrotor_simulator_so3" name="consdred_plant" output="screen">
+    <param name="simulator/init_state_x" value="0.5"/>
+    <param name="simulator/init_state_y" value="0.4"/>
+    <param name="simulator/init_state_z" value="1.0"/>
+    <param name="rate/odom" value="200.0"/>
+    <remap from="~odom" to="drone_$(arg drone_id)_visual_slam/odom"/>
+    <remap from="~cmd" to="drone_$(arg drone_id)_so3_cmd"/>
+    <remap from="~force_disturbance" to="drone_$(arg drone_id)_force_disturbance"/>
+  </node>
+  <include file="$(find consdred_smpc_ros)/launch/consdred_smpc_framework.launch">
+    <arg name="drone_id" value="$(arg drone_id)"/>
+    <arg name="max_vel" value="12.0"/>
+    <arg name="max_acc" value="8.0"/>
+  </include>
+  <node pkg="consdred_smpc_ros" type="reference_demo.py" name="consdred_reference" output="screen">
+    <param name="case" value="$(arg case)"/>
+    <remap from="~reference" to="drone_$(arg drone_id)_planning/pos_cmd"/>
+    <remap from="~odom" to="drone_$(arg drone_id)_visual_slam/odom"/>
+    <remap from="~force" to="drone_$(arg drone_id)_force_disturbance"/>
+    <remap from="~cmd" to="drone_$(arg drone_id)_so3_cmd"/>
+  </node>
+</launch>

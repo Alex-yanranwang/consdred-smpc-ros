@@ -10,13 +10,13 @@ find_package(catkin REQUIRED COMPONENTS
   quadrotor_msgs
 )
 
+catkin_python_setup()
 catkin_package()
 
 catkin_install_python(PROGRAMS
   scripts/consdred_smpc_node.py
+  scripts/reference_demo.py
   DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
 )
 
-install(DIRECTORY src/consdred_smpc_ros/
-  DESTINATION ${CATKIN_PACKAGE_PYTHON_DESTINATION}
-)
+install(DIRECTORY configs launch models DESTINATION ${CATKIN_PACKAGE_SHARE_DESTINATION})

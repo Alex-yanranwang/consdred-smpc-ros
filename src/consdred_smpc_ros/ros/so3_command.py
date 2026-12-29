@@ -1,75 +1,33 @@
-"""Utilities for ConsDRED-SMPC integration."""
+"""SO3Command convention used by A-Framework's quadrotor_simulator_so3."""
 
 import numpy as np
+import rospy
 from quadrotor_msgs.msg import SO3Command
+from scipy.spatial.transform import Rotation
 
 
-def quat_from_rotmat(R: np.ndarray) -> np.ndarray:
-    """Convert rotation matrix to quaternion (x,y,z,w)."""
-    # Robust conversion
-    m = R
-    tr = m[0,0] + m[1,1] + m[2,2]
-    if tr > 0:
-        S = np.sqrt(tr + 1.0) * 2
-        qw = 0.25 * S
-        qx = (m[2,1] - m[1,2]) / S
-        qy = (m[0,2] - m[2,0]) / S
-        qz = (m[1,0] - m[0,1]) / S
-    elif (m[0,0] > m[1,1]) and (m[0,0] > m[2,2]):
-        S = np.sqrt(1.0 + m[0,0] - m[1,1] - m[2,2]) * 2
-        qw = (m[2,1] - m[1,2]) / S
-        qx = 0.25 * S
-        qy = (m[0,1] + m[1,0]) / S
-        qz = (m[0,2] + m[2,0]) / S
-    elif m[1,1] > m[2,2]:
-        S = np.sqrt(1.0 + m[1,1] - m[0,0] - m[2,2]) * 2
-        qw = (m[0,2] - m[2,0]) / S
-        qx = (m[0,1] + m[1,0]) / S
-        qy = 0.25 * S
-        qz = (m[1,2] + m[2,1]) / S
-    else:
-        S = np.sqrt(1.0 + m[2,2] - m[0,0] - m[1,1]) * 2
-        qw = (m[1,0] - m[0,1]) / S
-        qx = (m[0,2] + m[2,0]) / S
-        qy = (m[1,2] + m[2,1]) / S
-        qz = 0.25 * S
-    q = np.array([qx, qy, qz, qw], dtype=np.float32)
-    q = q / (np.linalg.norm(q) + 1e-9)
-    return q
+def rotmat_from_force_yaw(force, yaw):
+    norm = np.linalg.norm(force)
+    if not np.isfinite(norm) or norm < 1e-8:
+        raise ValueError("invalid thrust")
+    z = force / norm
+    y = np.cross(z, [np.cos(yaw), np.sin(yaw), 0.0])
+    if np.linalg.norm(y) < 1e-7:
+        y = np.cross(z, [0.0, 0.0, 1.0])
+    y /= np.linalg.norm(y)
+    return np.column_stack((np.cross(y, z), y, z))
 
 
-def rotmat_from_force_yaw(f_w: np.ndarray, yaw: float) -> np.ndarray:
-    """Construct desired body frame orientation given desired force direction and yaw.
-
-    z_b aligns with force direction.
-    """
-    z_b = f_w / (np.linalg.norm(f_w) + 1e-9)
-    x_c = np.array([np.cos(yaw), np.sin(yaw), 0.0], dtype=np.float32)
-    y_b = np.cross(z_b, x_c)
-    y_b = y_b / (np.linalg.norm(y_b) + 1e-9)
-    x_b = np.cross(y_b, z_b)
-    R = np.stack([x_b, y_b, z_b], axis=1)
-    return R
-
-
-def build_so3_command_from_force(f_w: np.ndarray, yaw: float) -> SO3Command:
-    """Build quadrotor_msgs/SO3Command message from desired world-frame force and yaw."""
+def build_so3_command_from_force(f_w, yaw):
     cmd = SO3Command()
-    cmd.force.x = float(f_w[0])
-    cmd.force.y = float(f_w[1])
-    cmd.force.z = float(f_w[2])
-
-    R = rotmat_from_force_yaw(f_w, yaw)
-    q = quat_from_rotmat(R)
-    cmd.orientation.x = float(q[0])
-    cmd.orientation.y = float(q[1])
-    cmd.orientation.z = float(q[2])
-    cmd.orientation.w = float(q[3])
-
-    # default gains (can be overridden by downstream or extended)
-    cmd.kR[0] = 3.0; cmd.kR[1] = 3.0; cmd.kR[2] = 1.0
-    cmd.kOm[0] = 0.2; cmd.kOm[1] = 0.2; cmd.kOm[2] = 0.1
+    cmd.header.stamp = rospy.Time.now()
+    cmd.header.frame_id = "world"
+    cmd.force.x, cmd.force.y, cmd.force.z = map(float, f_w)
+    q = Rotation.from_matrix(rotmat_from_force_yaw(f_w, yaw)).as_quat()
+    cmd.orientation.x, cmd.orientation.y, cmd.orientation.z, cmd.orientation.w = map(float, q)
+    cmd.kR = [1.0, 1.0, 1.0]
+    cmd.kOm = [0.07, 0.07, 0.1]
     cmd.aux.enable_motors = True
     cmd.aux.use_external_yaw = False
-    cmd.current_yaw = float(yaw)
+    cmd.aux.current_yaw = float(yaw)
     return cmd

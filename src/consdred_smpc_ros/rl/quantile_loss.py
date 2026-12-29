@@ -1,10 +1,12 @@
 import torch
 
 
-def quantile_huber_loss(pred_quantiles: torch.Tensor,
-                        target_quantiles: torch.Tensor,
-                        taus: torch.Tensor,
-                        kappa: float = 1.0) -> torch.Tensor:
+def quantile_huber_loss(
+    pred_quantiles: torch.Tensor,
+    target_quantiles: torch.Tensor,
+    taus: torch.Tensor,
+    kappa: float = 1.0,
+) -> torch.Tensor:
     """Quantile Huber loss (QR) for distributional RL.
 
     pred_quantiles:   [B, N]
