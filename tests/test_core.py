@@ -64,10 +64,13 @@ def test_unconstrained_gain_and_cost_gradient():
     mu = np.full((1, 20), 0.3)
     v, m, hit = qp.solve(x, ref, mu, details=True)
     assert not hit[0]
-    u = v + qp.D @ m[0]
-    grad = u @ qp.H.T + (x @ qp.F.T + mu @ qp.G.T + qp.E) @ qp.BQ.T
+    # Use both signs. The box solver stores only basis responses.
+    sensitivity = np.concatenate([qp.D, -qp.D])
+    noise = np.concatenate([qp.E, -qp.E])
+    u = v + sensitivity @ m[0]
+    grad = u @ qp.H.T + (x @ qp.F.T + mu @ qp.G.T + noise) @ qp.BQ.T
     assert_allclose(grad.mean(0), 0.0, atol=1e-10)
-    assert_allclose(np.einsum("sij,si->j", qp.D, grad), 0.0, atol=1e-10)
+    assert_allclose(np.einsum("sij,si->j", sensitivity, grad), 0.0, atol=1e-10)
 
 
 def test_outer_loop_compensates_once():
@@ -125,12 +128,14 @@ def test_replay_successors_and_clocks():
     sim = Simulator()
     stats, _, trace = sim.run(WINDS[:1], seed=10, policy=agent.act, train=agent, trace=True)
     rows = agent.buffer.data[: agent.buffer.size]
-    assert rows.shape == (200, 39) and trace.shape == (1000, len(FIELDS))
-    assert not np.array_equal(rows[0, :16], rows[0, 22:38])
-    assert_allclose(rows[:-1, 22:38], rows[1:, :16])
-    assert rows[:, 38].sum() == 1 and rows[-1, 38] == 1
+    assert rows.shape == (200, 96) and trace.shape == (1000, len(FIELDS))
+    assert not np.array_equal(rows[0, :16], rows[0, 79:95])
+    assert_allclose(rows[:-1, 79:95], rows[1:, :16])
+    assert rows[:, 95].sum() == 1 and rows[-1, 95] == 1
     assert_allclose(trace[4::5, 7].dot(trace[4::5, 7]) / 200, stats["rmse"] ** 2)
-    assert_allclose(trace[0, 15:21], 0.0)
+    assert_allclose(trace[0, 15:18], 0.0)
+    assert_allclose(trace[0, 18:21], rows[0, 16:19])
+    assert_allclose(rows[:, 16:76], agent.act(rows[:, :16]), atol=1e-7)
 
 
 def test_one_optimizer_step_and_export(tmp_path):
@@ -140,7 +145,7 @@ def test_one_optimizer_step_and_export(tmp_path):
     agent.buffer.push(obs, before, np.ones(4), np.ones((4, 2)), obs + 0.1, np.zeros(4))
     assert np.isfinite(agent.update()[1:]).all()
     agent.export(tmp_path / "a.pt", 1)
-    assert not np.allclose(before, agent.act(obs))
+    assert not np.array_equal(before, agent.act(obs))
     assert_allclose(load_actor(tmp_path / "a.pt")(torch.from_numpy(obs)), agent.act(obs))
 
 

@@ -6,7 +6,9 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from types import SimpleNamespace as Msg
 
+import numpy as np
 import pytest
+import torch
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -47,7 +49,8 @@ def test_launch_install():
 
 
 @pytest.mark.parametrize("profile", ["sim", "exp"])
-def test_no_publishing_stale_data(monkeypatch, profile):
+@pytest.mark.parametrize("use_actor", [False, True])
+def test_no_publishing_stale_data(monkeypatch, profile, use_actor):
     config = yaml.safe_load((ROOT / f"configs/consdred_smpc_{profile}.yaml").read_text())
     config["checkpoint_path"] = str(ROOT / "models/actor.pt")
     t = [1.0]
@@ -80,6 +83,8 @@ def test_no_publishing_stale_data(monkeypatch, profile):
     for adapter in ("so3_command", "position_command", "msg_adapters"):
         monkeypatch.delitem(sys.modules, "consdred_smpc_ros.ros." + adapter, raising=False)
     node = runpy.run_path(str(ROOT / "scripts/consdred_smpc_node.py"))["Node"]()
+    if not use_actor:
+        node.actor = None
     header = Msg(stamp=stamp)
     odom = Msg(
         header=header,
@@ -102,11 +107,28 @@ def test_no_publishing_stale_data(monkeypatch, profile):
     node.tick()
     node.tick()
     assert len(out) == 1
+    wind = np.array([0.0 if sim else 0.1, 0.0, 0.0])
+    p = np.array([0.0, 0.0, 1.0])
+    zeros = np.zeros(3)
+    obs = np.r_[p, zeros, 1.0, zeros, zeros, wind].astype(np.float32)
+    residual = (
+        node.actor(torch.from_numpy(obs[None])).numpy().reshape(20, 3)
+        if use_actor
+        else np.zeros((20, 3))
+    )
+    force = node.mass * (wind + residual)
+    expected, _ = node.mpc.solve(p, zeros, p, zeros, zeros, force)
+    debug = messages["/consdred/debug/w_mean"][0]
+    np.testing.assert_allclose([debug.x, debug.y, debug.z], force[0])
     if sim:
         assert out[0].aux.current_yaw == pytest.approx(0.2)
-        assert out[0].force.z == pytest.approx(0.98 * 9.81)
+        assert out[0].force.z == pytest.approx(0.98 * (9.81 + expected[2]))
+        if not use_actor:
+            assert out[0].force.z == pytest.approx(0.98 * 9.81)
     else:
-        assert out[0].acceleration.x < 0
+        assert out[0].acceleration.x == pytest.approx(expected[0])
+        if not use_actor:
+            assert out[0].acceleration.x < 0
     t[0] = 2.0
     subs["/odom"](odom)
     node.tick()

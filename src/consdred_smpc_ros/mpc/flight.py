@@ -3,10 +3,13 @@
 import numpy as np
 
 from ..physics import MASS, G, J, to_rotation
+from ..scenario import HORIZON, PERIOD
 from .sadf import AxisConfig, AxisQP
 
 
-def axis(order, dt=0.05, horizon=20, max_vel=12.0, max_acc=9.0, corridor=3.0, sigma=0.25):
+def axis(
+    order, dt=PERIOD, horizon=HORIZON, max_vel=12.0, max_acc=9.0, corridor=3.0, sigma=0.25
+):
     lateral = order == 4
     cfg = AxisConfig(
         order,
@@ -19,6 +22,7 @@ def axis(order, dt=0.05, horizon=20, max_vel=12.0, max_acc=9.0, corridor=3.0, si
         sigma,
         horizon,
         dt,
+        box=True,
     )
     return AxisQP(cfg)
 
@@ -28,6 +32,8 @@ class FlightController:
         self.xy, self.z = axis(4), axis(2, max_acc=7.0)
 
     def command(self, x, reference, prediction, pd=False):
+        if prediction.shape != (len(x), HORIZON, 3):
+            raise ValueError("Expected one disturbance prediction per control interval")
         rot = to_rotation(x[:, 6:10])
         roll, pitch, yaw = rot.as_euler("xyz").T
         rates = x[:, 10:13]
@@ -39,7 +45,7 @@ class FlightController:
                 reference[:, 0, 6:9]
                 + 6 * (reference[:, 0, :3] - x[:, :3])
                 + 4 * (reference[:, 0, 3:6] - x[:, 3:6])
-                - prediction
+                - prediction[:, 0]
             )
             jerk_dot = 90 * (accel[:, :2] - tilt) - 16 * tilt_rate
             az = np.clip(accel[:, 2], -7.0, 7.0)
@@ -59,7 +65,7 @@ class FlightController:
                         axis=2,
                     )
                 qp = self.xy if i < 2 else self.z
-                mean = np.broadcast_to(prediction[:, i : i + 1], (len(x), qp.cfg.horizon))
+                mean = prediction[:, :, i]
                 u, hit = qp.solve(state, ref, mean)
                 inputs.append(u)
                 active |= hit

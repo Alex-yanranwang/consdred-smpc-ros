@@ -3,18 +3,19 @@
 import copy
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Optional
 
 import numpy as np
 import torch
 
+from ..scenario import HORIZON
 from .networks import Actor, QuantileCritic
 from .quantile_loss import quantile_huber_loss
-from .replay_buffer import ReplayBuffer
+from .replay_buffer import WIDTHS, ReplayBuffer
 
 
 @dataclass(frozen=True)
 class Config:
+    optimizer: str = "sgd"
     width: int = 32
     quantiles: int = 16
     batch: int = 128
@@ -23,9 +24,9 @@ class Config:
     actor_lr: float = 0.001
     critic_lr: float = 0.001
     polyak: float = 0.005
-    noise: float = 0.35
+    noise: float = 0.05
     residual_limit: float = 1.5
-    gain_bound: Optional[float] = 0.6
+    horizon: int = HORIZON
     cost_limit: float = 50.0
     tolerance: float = 5.0
 
@@ -46,34 +47,31 @@ class Agent:
     def __init__(self, cfg, seed):
         torch.manual_seed(seed)
         self.rng = np.random.default_rng(seed)
+        self.seed = seed
         self.cfg = cfg
-        self.actor = Actor(cfg.width, cfg.residual_limit, cfg.gain_bound)
+        self.actor = Actor(cfg.width, cfg.residual_limit)
         self.critic = QuantileCritic(cfg.width, cfg.quantiles)
         self.at = copy.deepcopy(self.actor).requires_grad_(False)
         self.ct = copy.deepcopy(self.critic).requires_grad_(False)
-        self.opt_a = torch.optim.Adam(self.actor.parameters(), lr=cfg.actor_lr)
-        self.opt_c = torch.optim.Adam(self.critic.parameters(), lr=cfg.critic_lr)
+        optimizer = {"sgd": torch.optim.SGD, "adam": torch.optim.Adam}[cfg.optimizer]
+        self.opt_a = optimizer(self.actor.parameters(), lr=cfg.actor_lr)
+        self.opt_c = optimizer(self.critic.parameters(), lr=cfg.critic_lr)
         self.taus = (torch.arange(cfg.quantiles) + 0.5) / cfg.quantiles
         self.buffer = ReplayBuffer(cfg.capacity, self.rng)
         self.updates = 0
 
     @torch.no_grad()
     def act(self, obs, explore=False):
-        a = self.actor(torch.as_tensor(obs, dtype=torch.float32)).numpy()
-        if explore:
-            a = np.clip(
-                a + self.rng.normal(0.0, self.cfg.noise, a.shape),
-                -self.cfg.residual_limit,
-                self.cfg.residual_limit,
-            )
-        return a
+        return self.actor(
+            torch.as_tensor(obs, dtype=torch.float32), self.cfg.noise if explore else 0.0
+        ).numpy()
 
     def update(self):
         c = self.cfg
         if self.buffer.size < c.batch:
             return None
         obs, action, signals, nxt, done = torch.from_numpy(self.buffer.sample(c.batch)).split(
-            [16, 3, 3, 16, 1], dim=1
+            WIDTHS, dim=1
         )
         with torch.no_grad():
             target = bellman(signals, done, self.ct(nxt, self.at(nxt)), c.gamma)
@@ -103,8 +101,9 @@ class Agent:
                 actor=self.actor.state_dict(),
                 config=asdict(self.cfg),
                 episode=episode,
+                seed=self.seed,
                 updates=self.updates,
-                format=1,
+                format=2,
             ),
             path,
         )
@@ -112,9 +111,12 @@ class Agent:
 
 def load_actor(path):
     data = torch.load(path, map_location="cpu", weights_only=True)
-    if data["format"] != 1:
-        raise ValueError("Expected a ConsDRED v1 actor with a 16-dimensional observation")
-    cfg = Config(**data["config"])
-    actor = Actor(cfg.width, cfg.residual_limit, cfg.gain_bound)
+    cfg = data["config"]
+    if data["format"] == 1:
+        actor = Actor(cfg["width"], cfg["residual_limit"], cfg["gain_bound"], horizon=1)
+    elif data["format"] == 2 and cfg["horizon"] == HORIZON:
+        actor = Actor(cfg["width"], cfg["residual_limit"])
+    else:
+        raise ValueError("Incompatible ConsDRED actor or prediction horizon")
     actor.load_state_dict(data["actor"])
     return actor.eval().requires_grad_(False)

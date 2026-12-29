@@ -1,11 +1,15 @@
 import numpy as np
 
+from ..scenario import HORIZON
+
+WIDTHS = (16, 3 * HORIZON, 3, 16, 1)
+
 
 class ReplayBuffer:
-    """Rows are [s(16), w(3), r(1), costs(2), s'(16), terminal(1)]."""
+    """Rows are [s(16), w(3N), r(1), costs(2), s'(16), terminal(1)]."""
 
     def __init__(self, capacity, rng):
-        self.data = np.empty((capacity, 39), dtype=np.float32)
+        self.data = np.empty((capacity, sum(WIDTHS)), dtype=np.float32)
         self.cursor = self.size = 0
         self.rng = rng
 

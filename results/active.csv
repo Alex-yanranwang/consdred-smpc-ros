@@ -1,8 +1,10 @@
-bound,case,status,rmse,active_ticks
-5.0,1,completed,0.11004766866026369,4
-5.0,2,completed,0.17090344863588483,7
-5.0,3,completed,0.28195211806061676,30
-4.0,1,completed,0.13432315336699596,27
-4.0,2,completed,0.18788568933643568,26
-4.0,3,completed,0.5894971326342019,90
-3.0,batch,SADF constraints infeasible,,
+bound,case,status,rmse,active_ticks,acados_retries
+5.0,1,completed,0.13482942899870362,0,0
+5.0,2,completed,0.15782589455713902,0,0
+5.0,3,completed,0.2341396286967439,27,0
+4.0,1,completed,0.14424152046490088,13,0
+4.0,2,completed,0.17817004359320102,19,0
+4.0,3,SADF constraints infeasible,,,1
+3.0,1,completed,0.4980326949322865,110,0
+3.0,2,SADF constraints infeasible,,,3
+3.0,3,SADF constraints infeasible,,,1

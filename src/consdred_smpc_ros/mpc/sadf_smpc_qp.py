@@ -52,11 +52,12 @@ class SADFSMPCQP:
         ref = np.stack(
             (p_ref0 + t * v_ref0 + 0.5 * t * t * a_ref0, v_ref0 + t * a_ref0), axis=-1
         )
+        w = np.broadcast_to(np.asarray(w_mean), (self.H, 3))
         u = np.zeros(3)
         active = []
         for i, qp in enumerate(self.axes):
             state = np.array([[p0[i], v0[i]]])
-            mean = np.full((1, self.H), w_mean[i] / self.mass)
+            mean = w[None, :, i] / self.mass
             value, hit = qp.solve(state, ref[None, :, i, :], mean)
             u[i] = value[0]
             active.append(bool(hit[0]))

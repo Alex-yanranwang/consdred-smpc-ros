@@ -99,9 +99,9 @@ class Node:
         if not np.isfinite(np.r_[obs, p_ref, v_ref, a_ref, yaw, yaw_dot]).all():
             raise ValueError("invalid input")
         residual = (
-            self.actor(torch.from_numpy(obs[None, :])).numpy()[0]
+            self.actor(torch.from_numpy(obs[None, :])).numpy().reshape(-1, 3)
             if self.actor is not None
-            else 0.0
+            else np.zeros((1, 3))
         )
         force_est = self.mass * (self.estimate + residual)
         acc, _ = self.mpc.solve(p, v, p_ref, v_ref, a_ref, force_est)
@@ -113,7 +113,7 @@ class Node:
             else build_position_command(p_ref, v_ref, acc, yaw, yaw_dot)
         )
         self.publisher.publish(msg)
-        self.debug.publish(Vector3(*map(float, force_est)))
+        self.debug.publish(Vector3(*map(float, force_est[0])))
         self.last = t, v, acc
 
     def spin(self):

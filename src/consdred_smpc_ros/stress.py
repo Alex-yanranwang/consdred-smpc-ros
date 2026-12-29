@@ -17,28 +17,26 @@ def stress(checkpoint, out):
     sim = Simulator()
     rows = []
     for bound in (5.0, 4.0, 3.0):
-        sim.ctrl.xy = axis(4, max_acc=bound)
-        try:
-            metrics, _, _ = sim.run(
-                WINDS, 500001, policy=lambda o: actor(torch.from_numpy(o)).numpy()
-            )
-        except RuntimeError as exc:
-            if "infeasible" not in str(exc):
-                raise
-            rows.append(
-                dict(bound=bound, case="batch", status=str(exc), rmse=None, active_ticks=None)
-            )
-            continue
         for i in range(3):
-            rows.append(
-                dict(
-                    bound=bound,
-                    case=i + 1,
-                    status="completed",
-                    rmse=metrics["rmse"][i],
-                    active_ticks=metrics["active_qps"][i],
-                )
+            sim.ctrl.xy = axis(4, max_acc=bound)
+            record = dict(
+                bound=bound, case=i + 1, status="completed", rmse=None, active_ticks=None
             )
+            try:
+                metrics, _, _ = sim.run(
+                    WINDS[i : i + 1],
+                    500001 + i,
+                    policy=lambda o: actor(torch.from_numpy(o)).numpy(),
+                )
+            except RuntimeError as exc:
+                if "infeasible" not in str(exc):
+                    raise
+                record["status"] = str(exc)
+            else:
+                if not metrics["success"][0]:
+                    record["status"] = "crashed" if metrics["crashed"][0] else "timeout"
+                record.update(rmse=metrics["rmse"][0], active_ticks=metrics["active_qps"][0])
+            rows.append(dict(**record, acados_retries=sim.ctrl.xy.retries))
     out.mkdir(parents=True, exist_ok=True)
     write_csv(out / "active.csv", rows)
     for row in rows:

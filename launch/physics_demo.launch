@@ -3,8 +3,8 @@
   <arg name="case" default="1"/>
   <arg name="drone_id" default="0"/>
   <node pkg="so3_quadrotor_simulator" type="quadrotor_simulator_so3" name="consdred_plant" output="screen">
-    <param name="simulator/init_state_x" value="0.5"/>
-    <param name="simulator/init_state_y" value="0.4"/>
+    <param name="simulator/init_state_x" value="0.68"/>
+    <param name="simulator/init_state_y" value="0.72"/>
     <param name="simulator/init_state_z" value="1.0"/>
     <param name="rate/odom" value="200.0"/>
     <remap from="~odom" to="drone_$(arg drone_id)_visual_slam/odom"/>

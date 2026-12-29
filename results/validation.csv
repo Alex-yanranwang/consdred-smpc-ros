@@ -1,0 +1,4 @@
+seed,trials,successes,excess,rmse_all,selected
+7,48,2,0.0,0.22447278318804023,False
+11,48,48,0.0,0.1409939610515558,True
+23,48,32,0.0,0.18726447696717974,False

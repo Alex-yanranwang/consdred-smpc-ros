@@ -18,12 +18,9 @@ case "$action" in
     eval) exec "$py" -m consdred_smpc_ros.evaluate "$@" ;;
     train) exec "$py" -m consdred_smpc_ros.train "$@" ;;
     test) exec "$py" -m pytest -q "$@" ;;
+    sensitivity) exec "$py" -m consdred_smpc_ros.sensitivity "$@" ;;
     stress) exec "$py" -m consdred_smpc_ros.stress "$@" ;;
     report) exec "$py" -m consdred_smpc_ros.report "$@" ;;
-    reproduce)
-        out=${1:-runs/reproduction}
-        "$py" -m consdred_smpc_ros.train --out "$out"
-        "$py" -m consdred_smpc_ros.evaluate --checkpoint "$out/actor.pt" --out "$out"
-        "$py" -m consdred_smpc_ros.report "$out" ;;
-    *) echo "Usage: ./run.sh [eval|train|test|stress|report|reproduce]" >&2; exit 2 ;;
+    reproduce) exec "$py" -m consdred_smpc_ros.reproduce "$@" ;;
+    *) echo "Usage: ./run.sh [eval|train|test|stress|sensitivity|report|reproduce]" >&2; exit 2 ;;
 esac

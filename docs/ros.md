@@ -29,7 +29,7 @@ In the framework version examined here, `planner/plan_manage/launch/simulator.xm
 | `/odom` | `nav_msgs/Odometry` | Position and linear velocity in the world frame, angular velocity in the body frame. Check the velocity frame when changing odometry sources. |
 | `/pos_cmd` or `/pos_cmd_ref` | `quadrotor_msgs/PositionCommand` | Reference position, velocity and acceleration in the world frame, plus yaw and yaw rate |
 | `/external_acceleration` | `geometry_msgs/Vector3Stamped` | Wind estimate in the world frame (m/s²), required for `wind_source=external`. Convert VID-Fusion estimates to this convention before publishing. |
-| `/consdred/debug/w_mean` | `geometry_msgs/Vector3` | Estimated total external force in the world frame (N), combining the wind estimate and the ConsDRED residual |
+| `/consdred/debug/w_mean` | `geometry_msgs/Vector3` | Estimated total external force in the world frame (N), combining the wind estimate and the first ConsDRED residual |
 | `/so3_cmd` | `quadrotor_msgs/SO3Command` | Desired attitude and world-frame force. The node adds gravity compensation to the commanded acceleration and multiplies by mass. |
 | `/position_cmd` | `quadrotor_msgs/PositionCommand` | Replay output, remapped to `/consdred/replay/position_cmd` by default |
 
@@ -41,7 +41,7 @@ The ROS outer loop solves a translational double-integrator model on each axis. 
 - `external` consumes a time-stamped wind estimate from the topic above.
 - `none` sets the wind estimate to zero.
 
-An empty checkpoint path disables the actor. A missing or incompatible checkpoint raises an error. The current policy takes a 16-dimensional observation. Earlier 27-dimensional policies are incompatible.
+An empty checkpoint path disables the actor. A missing or incompatible checkpoint raises an error. The current policy takes a 16-dimensional observation. Format 2 predicts 20 consecutive three-axis residuals. The translational MPC consumes all 20 and the debug topic emits only the first combined force. The horizon must be 20 with this checkpoint. The legacy format 1 loader repeats its single prediction for compatibility. Earlier 27-dimensional policies are incompatible.
 
 ## Replay and operating limits
 
