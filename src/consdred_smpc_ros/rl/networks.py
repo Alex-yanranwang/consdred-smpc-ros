@@ -1,38 +1,42 @@
 import torch
-import torch.nn as nn
+from torch import nn
 
 
-class MLP(nn.Module):
-    def __init__(self, in_dim: int, out_dim: int, hidden=(256, 256), act=nn.ReLU):
-        super().__init__()
-        layers = []
-        last = in_dim
-        for h in hidden:
-            layers += [nn.Linear(last, h), act()]
-            last = h
-        layers += [nn.Linear(last, out_dim)]
-        self.net = nn.Sequential(*layers)
-
-    def forward(self, x):
-        return self.net(x)
+def mlp(din, dout, width):
+    return nn.Sequential(
+        nn.Linear(din, width),
+        nn.ReLU(),
+        nn.Linear(width, width),
+        nn.ReLU(),
+        nn.Linear(width, dout),
+    )
 
 
 class Actor(nn.Module):
-    def __init__(self, obs_dim: int, act_dim: int, act_limit: float = 1.0, hidden=(256, 256)):
-        super().__init__()
-        self.body = MLP(obs_dim, act_dim, hidden=hidden)
-        self.act_limit = float(act_limit)
+    """Residual acceleration w, in m/s^2. Broadcast over the horizon."""
 
-    def forward(self, obs: torch.Tensor) -> torch.Tensor:
-        return self.act_limit * torch.tanh(self.body(obs))
+    def __init__(self, width, limit, gain_bound):
+        super().__init__()
+        self.body = mlp(16, 3, width)
+        self.limit = limit
+        self.gain_bound = gain_bound
+        nn.init.zeros_(self.body[-1].weight)
+        nn.init.zeros_(self.body[-1].bias)
+
+    def forward(self, obs):
+        direction = torch.tanh(self.body(obs))
+        if self.gain_bound is None:
+            return self.limit * direction
+        return self.limit * torch.tanh(self.gain_bound * obs[:, 13:16] * direction / self.limit)
 
 
 class QuantileCritic(nn.Module):
-    """Outputs N quantiles for Z(s,a)."""
-    def __init__(self, obs_dim: int, act_dim: int, n_quantiles: int = 32, hidden=(256, 256)):
-        super().__init__()
-        self.body = MLP(obs_dim + act_dim, n_quantiles, hidden=hidden)
+    """Separate distributions for reward, flight envelope and unsafe zone."""
 
-    def forward(self, obs: torch.Tensor, act: torch.Tensor) -> torch.Tensor:
-        x = torch.cat([obs, act], dim=-1)
-        return self.body(x)
+    def __init__(self, width, quantiles):
+        super().__init__()
+        self.heads = nn.ModuleList(mlp(19, quantiles, width) for _ in range(3))
+
+    def forward(self, obs, act):
+        x = torch.cat((obs, act), dim=-1)
+        return torch.stack([head(x) for head in self.heads], dim=1)

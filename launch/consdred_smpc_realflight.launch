@@ -1,41 +1,20 @@
 <launch>
-  <!-- Realflight integration with px4ctrl:
-       - planner publishes PositionCommand reference -> /position_cmd_ref
-       - this node publishes PositionCommand -> /position_cmd (px4ctrl consumes)
-       - odom comes from vins_fusion -> /vins_fusion/imu_propagate
-  -->
-  <arg name="drone_id" default="0"/>
-
-  <!-- motion limits: align with ego_planner single_run_in_exp.launch -->
+  <!-- Interface check with recorded data only. Output is isolated from px4ctrl. -->
+  <arg name="checkpoint" default="$(find consdred_smpc_ros)/models/actor.pt"/>
+  <arg name="mass" default="1.0"/>
   <arg name="max_vel" default="0.5"/>
   <arg name="max_acc" default="6.0"/>
-
-  <!-- vehicle params: align with px4ctrl config ctrl_param_fpv.yaml -->
-  <arg name="mass" default="1.0"/>
-
-  <!-- Config profile: exp by default -->
-  <arg name="profile" default="exp"/>
-
+  <arg name="wind_topic" default="/external_acceleration"/>
+  <arg name="output_topic" default="/consdred/replay/position_cmd"/>
   <node pkg="consdred_smpc_ros" type="consdred_smpc_node.py" name="consdred_smpc" output="screen">
-    <rosparam command="load" file="$(find consdred_smpc_ros)/configs/consdred_smpc_$(arg profile).yaml"/>
-
-    <param name="output_mode" value="pos_cmd"/>
-    <param name="use_bspline_ref" value="false"/>
-    <param name="use_smpc_qp" value="true"/>
-
+    <rosparam command="load" file="$(find consdred_smpc_ros)/configs/consdred_smpc_exp.yaml"/>
+    <param name="checkpoint_path" value="$(arg checkpoint)" type="str"/>
+    <param name="mass" value="$(arg mass)"/>
     <param name="max_vel" value="$(arg max_vel)"/>
     <param name="max_acc" value="$(arg max_acc)"/>
-    <param name="mass" value="$(arg mass)"/>
-
-    <!-- Inputs -->
+    <remap from="/external_acceleration" to="$(arg wind_topic)"/>
     <remap from="/odom" to="/vins_fusion/imu_propagate"/>
-
-    <!-- Reference input (planner should be remapped to publish here to avoid conflict):
-         In ego_planner: remap /position_cmd -> /position_cmd_ref
-    -->
     <remap from="/pos_cmd_ref" to="/position_cmd_ref"/>
-
-    <!-- Output to px4ctrl -->
-    <remap from="/position_cmd" to="/position_cmd"/>
+    <remap from="/position_cmd" to="$(arg output_topic)"/>
   </node>
 </launch>
