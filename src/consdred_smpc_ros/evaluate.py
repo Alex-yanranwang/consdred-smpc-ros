@@ -12,9 +12,10 @@ import torch
 from .rl.consdred_agent import load_actor
 from .scenario import WINDS
 from .simulation import FIELDS, Simulator
+from .terminology import CONTROLLERS
 
 COUNTS = (60, 80, 80)
-MODES = ("consdred", "observer", "smpc", "pd")
+MODES = tuple(CONTROLLERS)
 
 
 def summarize(metrics):
@@ -82,8 +83,9 @@ def evaluate(checkpoint, out, seed=3100000, trials=None):
             rmse = row["rmse_success"]
             pretty = f"{rmse:.4f}" if rmse is not None else "n/a"
             print(
-                f"F{i} {mode:10} {row['successes']:2d}/{n:2d}  RMSE(success) {pretty} m  "
-                f"RMSE(all) {row['rmse_all']:.4f} m  cost(all) {row['constraint_all']:.2f}"
+                f"E_f,{i}  {CONTROLLERS[mode]:20}  {row['successes']:2d}/{n:2d} successful flights  "
+                f"RMSE (successful) {pretty} m  "
+                f"RMSE (all) {row['rmse_all']:.4f} m  mean violations (all) {row['constraint_all']:.2f}"
             )
     write_csv(out / "trials.csv", results)
     write_csv(out / "summary.csv", summary)

@@ -2,7 +2,7 @@
 <package format="2">
   <name>consdred_smpc_ros</name>
   <version>0.2.0</version>
-  <description>ConsDRED-SMPC reproduction node for A-Framework-for-Robot-Autonomy (EGO-Planner SO3 sim).</description>
+  <description>ConsDRED-SMPC for quadrotor UAV trajectory tracking under aerodynamic disturbances, with a ROS interface for A-Framework-for-Robot-Autonomy.</description>
 
   <maintainer email="maintainer@example.com">Maintainer</maintainer>
   <license>MIT</license>

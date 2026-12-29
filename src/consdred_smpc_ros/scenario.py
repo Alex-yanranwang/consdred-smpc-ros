@@ -1,4 +1,4 @@
-"""Explicit reconstruction of Fig. 2. Coordinates and observer are assumptions."""
+"""Reconstruction of Fig. 2 with assumed waypoints and a simulated wind estimator."""
 
 import numpy as np
 from scipy.interpolate import CubicSpline
@@ -53,7 +53,7 @@ def disturbance_zone(p):
 
 
 class WindObserver:
-    """Proxy for a delayed, imperfect external acceleration measurement.
+    """Wind estimator using velocity and thrust measurements as a proxy for VID-Fusion.
 
     Only completed intervals of velocity and known propulsive acceleration
     are inputs. No simulator disturbance, map or future data are passed in.

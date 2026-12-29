@@ -1,49 +1,124 @@
-# 算法对应关系与复现边界
+# ConsDRED-SMPC implementation and experimental protocol
 
-## 代码检查
+The [IEEE paper](https://doi.org/10.1109/TASE.2024.3432405) defines the **Constrained Distributional REinforced-Disturbance-estimator (ConsDRED)** in Algorithm 2 and the **Stochastic Model Predictive Controller (SMPC)** with **Simplified Affine Disturbance Feedback (SADF)** in Algorithm 1. This guide follows the notation in Sections III, IV and VI. The [public manuscript](https://arxiv.org/abs/2302.11694) and [project page](https://alex-yanranwang.github.io/ConsDRED-SMPC.html) provide further context.
 
-本次按 [IEEE 论文](https://doi.org/10.1109/TASE.2024.3432405) 的算法 1、算法 2、式 (1) 至 (12) 和第 VI 节核对。对应的[公开稿 v4](https://arxiv.org/html/2302.11694v4)与仓库 README 首段引用的早期标题不同。以下问题来自 [main 的 8fafcc1 版本](https://github.com/Alex-yanranwang/consdred-smpc-ros/tree/8fafcc1523d134c7822ffd1796a03931255650a7)。
+## Changes to the original ROS package
 
-| 原位置 | 对结果的影响 | 本次处理 |
+The comparison below uses [revision 8fafcc1](https://github.com/Alex-yanranwang/consdred-smpc-ros/tree/8fafcc1523d134c7822ffd1796a03931255650a7) as the starting point.
+
+| Component | Earlier behavior | Current implementation |
 |---|---|---|
-| scripts/consdred_smpc_node.py | 原回放直接复制当前状态，无法学习动作的跨步影响 | 在下一次真实仿真采样后入库，最后一步切断 bootstrap |
-| 同一节点 | 原观测含参考和上次指令，缺少风估计。用估计力大小代替约束 | 观测改为 13 维状态加 3 维风估计。区分飞行包线和危险区两项代价 |
-| mpc/sadf_smpc_qp.py | 同一步的反馈项允许控制器提前知道当前随机扰动 | 使用严格下三角 Toeplitz，只依赖过去的扰动，首个输入为 v₀ |
-| SO3 输出与 qp_backend.py | 重复减扰动力，且二范数锥约束交给纯 QP 求解器 | 移除二次平滑，外环只补一次重力，统一牛顿和加速度的转换 |
-| ros/so3_command.py | current_yaw 写在了消息顶层 | 依据 A-Framework 的 AuxCommand.msg 写入 aux.current_yaw |
-| 配置与 catkin | 若干 YAML 键与读取名不一致，实飞配置默认在线探索，缺 Python 开发空间注册 | 配置按接口收敛，增加 catkin_python_setup，推理和训练分离，缺失的指定权重直接报错 |
+| Experience replay | The node copied the current state into the next-state field. | The simulator stores a transition after the next measurement and masks the bootstrap term at the end of each episode. |
+| State and constraints | The observation included a reference and the previous command. The constraint penalized the estimated force magnitude. | The observation contains the quadrotor state and wind estimate. Separate costs record flight-envelope violations and entry into the constrained unsafe zone. |
+| Disturbance feedback | A control input could depend on the disturbance at the same prediction step. | A strictly lower block Toeplitz matrix uses only earlier disturbances. The first input is the first open-loop decision. |
+| SO3 command | The node subtracted the external force twice and passed a second-order cone constraint to a quadratic programming solver. | The controller accounts for the disturbance once. The output stage adds gravity compensation and converts acceleration to force. |
+| Message fields | The node wrote `current_yaw` at the top level of the message. | The adapter uses `aux.current_yaw` as specified by `AuxCommand.msg`. |
+| Configuration | Several YAML keys differed from their parameter names. The flight profile enabled exploration. | The node uses matching parameters, registers the Python package through `catkin_python_setup()` and runs inference separately from training. |
 
-## 从公式到实现
+## Quadrotor dynamics
 
-- [physics.py](../src/consdred_smpc_ros/physics.py) 实现式 (1)。位置、速度、四元数 wxyz 和机体角速度共 13 维，控制量为总推力和三轴力矩。用中点角速度和旋转指数积分，含陀螺耦合。质量 0.98 kg、惯量对角元 (0.00264, 0.00264, 0.00496) kg·m² 采用 A-Framework 的 Quadrotor.cpp。世界系向上为正，重力 9.81 m/s²。物理层不含桨叶和电机的动态响应。
-- [mpc/sadf.py](../src/consdred_smpc_ros/mpc/sadf.py) 和 [flight.py](../src/consdred_smpc_ros/mpc/flight.py) 对应式 (2)、式 (9) 至 (11)。在悬停附近按轴解耦，水平状态为位置、速度、重力乘倾角及其导数，竖直状态为位置和速度。用矩阵指数离散化。航向使用独立反馈，目标为零。每个轴的增益取全部 19 个严格因果时滞，三个轴组合成对角块。均值并入自由控制量，以六个正负配对的有界扰动场景近似期望，标准幅值 0.25 m/s²。优化目标含跟踪误差和实际控制代价。终端状态权重乘 4，终端走廊收紧到 80%。这些 MPC 权重、场景数和终端集是重建参数。
-- 对称场景将代价分成独立的名义块和反馈块。先求无约束最优解，逐场景验证可行性。约束生效时对白化后的联合问题逐次加入最严重的约束，由 OSQP 求解。遇到数值停滞时用 SLSQP 解同一个问题，并检查全部上下界。没有把不可行的控制静默替换成 PD。这里只约束样本集，未证明对全部扰动可行，也没有复现 ACADOS 或论文中的稳定性证明。
-- [rl](../src/consdred_smpc_ros/rl/) 实现分位数 Huber 回归、目标网络、经验回放和确定性策略梯度。三个 critic 分别表示奖励、包线和危险区的折扣回报，各取 16 个分位数。算法 2 第 10 至 13 行与正文一处叙述的方向相反，按伪代码和式 (8) 实现。两项估计均不超过 b+τ 时最大化奖励，否则最小化超限项的平均回报。约束判断用 critic 的期望，报告中的约束为实际违规次数。
-- [simulation.py](../src/consdred_smpc_ros/simulation.py) 按式 (12) 计算奖励。H₁ 对角元按位置、速度、四元数和角速度分别取 0.025、0.001、0.0025 和 0.00001，H₂ 取 0.000125。参考姿态取单位四元数，参考角速度为零，对齐四元数符号。每次采样在当前位置越界或速度范数大于 12 m/s 时第一项加 1，位于危险区时第二项加 1。空间包线为 [0,6] × [0,5.5] × [0,2] m。
-- [train.py](../src/consdred_smpc_ros/train.py) 使用表 II 的两个 32 宽隐藏层、学习率 0.001、折扣 0.998、回放容量 10⁶、批量 128、1,000 回合、每回合 200 个学习步。训练风在水平面两轴独立均匀采样于 [−3,3] m/s²。物理积分 80 Hz，学习器 16 Hz，MPC 采样 50 ms、预测 20 步，两个采样时钟之间零阶保持。默认每 20 条并行轨迹的一个采样步更新一次，预热后共 9,994 次；论文未说明并行更新频率。b=50 参考图 3 水平线，τ=5 取自图 4。探索噪声标准差 0.35，目标网络更新系数 0.005。
-- 动作是预测窗口内保持不变的三维残差加速度。默认按轴计算 1.5 tanh(0.6 e_f tanh(network(s)) / 1.5)，限制无风时的额外补偿。该先验在验证集上比直接输出残差的版本稳定。直接输出版本保留在 `--direct`。不提供跨 20 步独立变化的 60 维动作。仿真真值只用于动力学与记录，输入网络的风估计来自上一段速度差和推力积分。
+[physics.py](../src/consdred_smpc_ros/physics.py) implements the six-degree-of-freedom rigid-body model in Eq. (1). The 13-dimensional state consists of the world-frame position and velocity, the body-to-world quaternion in scalar-first order, and the body-frame angular velocity. The control input consists of collective thrust and three body torques.
 
-## 实验设计和结果解释
+The integrator uses the midpoint angular velocity, the rotation exponential and the gyroscopic coupling term. The mass of 0.98 kg and principal moments of inertia of (0.00264, 0.00264, 0.00496) kg·m² come from the framework's `Quadrotor.cpp`. The world frame has a positive upward axis and gravitational acceleration of 9.81 m/s² downward. The simulator omits motor and propeller dynamics.
 
-[scenario.py](../src/consdred_smpc_ros/scenario.py) 给出七个三维航点和时间戳。使用夹持三次样条，11.9 s 走完，末尾留 0.6 s 悬停。参考曲线穿过同一条风带两次。风带为 1.25 < y < 3.25，危险区再加 0.38 < x−y < 1.4。风场叠加与速度成正比的阻力和标准差 0.08 的扰动。观测器用 0.55 至 0.85 的随机增益、标准差 0.12 的测量噪声和系数 0.35 的低通滤波。这些几何与噪声参数未在论文中完整给出，模型没有调用 Kino-JSS、RotorS 或 VID-Fusion。
+## SADF-SMPC
 
-训练种子 7，验证风场种子 1000007，验证仿真种子 2000007。每 20 回合在 48 条固定独立验证轨迹上选取满足代价上限且平均奖励最高的权重。若没有可行策略，优先选超限最少的候选。第 180 回合被选中，评估时无探索、无更新。每个测试条件用同一批次种子配对所有方法，三个种子依次为 3100001、3100002、3100003。各方法按自己的实际位置进入风区，因而风的作用时长可不同。
+[flight.py](../src/consdred_smpc_ros/mpc/flight.py) and [sadf.py](../src/consdred_smpc_ros/mpc/sadf.py) implement a decoupled hover linearization of Eq. (2) and the control parameterization in Eqs. (9)–(11). The two horizontal models use position, velocity, tilt scaled by gravity and its time derivative. The vertical model uses position and velocity. A separate feedback law tracks zero yaw. Matrix exponentials give the discrete-time dynamics under zero-order hold.
 
-成功判据为全程高度大于零、最大位置误差小于 2 m、终点误差小于 0.30 m。论文脚注 9 按完成飞行且未坠毁判定，未提供这些距离阈值。固定时长和终点阈值都会改变成功率。论文脚注 10 要求对成功轨迹平均 RMSE。另列所有尝试的 RMSE 避免幸存者偏差。没有成功轨迹时成功均值留空。每条轨迹均匀采样 200 次，sum_error 为这 200 个距离的和。论文未提供累积误差的完整采样规则，不能将其直接等同于表 III 的 Accu. error，也不能用固定 12.5 s 声称复现了完成时间。
+For the 20-step prediction horizon, the controller uses all 19 causal feedback lags. The three axes form diagonal feedback blocks. The controller absorbs the mean disturbance into the open-loop decisions and uses centered disturbances for feedback. This preserves the first-move identity $u_{0|k}=v_{0|k}$ in Algorithm 1.
 
-| 设置 | F1 RMSE | F2 RMSE | F3 RMSE | 说明 |
+The implementation approximates the expected cost with three pairs of opposite disturbance sequences per axis, each with amplitude 0.25 m/s². It penalizes tracking errors and control inputs, multiplies the terminal state weights by four and reduces the terminal position corridor to 80% of its stage width. These weights, scenario counts and terminal bounds are implementation choices.
+
+The paired scenarios separate the nominal and feedback terms in the quadratic objective. The solver first checks the unconstrained optimum against every sampled bound. If a bound is active, OSQP solves for both sets of decision variables. The solver rescales the problem using the Hessian and adds the most violated constraint at each iteration. If OSQP stalls, SLSQP solves the same constrained problem. The implementation checks all bounds before accepting a solution and reports infeasibility explicitly.
+
+The sampled constraints cover a finite set of disturbances. This implementation uses a different solver from ACADOS and does not establish robust feasibility or the input-to-state stability guarantees of the paper.
+
+## ConsDRED
+
+The [learning module](../src/consdred_smpc_ros/rl/) models the Constrained Distributional Markov Decision Process (CDMDP) in Section III-B. Each observation combines the 13-dimensional quadrotor state and the three components of the wind estimate $e_f$. The actor predicts a residual aerodynamic disturbance. The controller holds that prediction constant over the horizon.
+
+Three critic heads approximate the return distributions for the reward and two constraint functions. Each head predicts 16 quantiles. Training uses the quantile Huber loss, target networks, experience replay and deterministic policy gradients.
+
+The policy improvement step follows Eq. (8) and lines 10–13 of Algorithm 2. When both estimated constraint returns satisfy $J_g^i \leq b_i + \tau_c$, the actor maximizes the expected reward return. Otherwise, it minimizes the mean estimated return of the violated constraints. This resolves an inconsistency between the surrounding prose and the pseudocode in Section IV-A. The update uses discounted critic estimates. The evaluation counts observed violations.
+
+### Disturbance estimation
+
+The default actor applies the following componentwise correction, with accelerations in m/s².
+
+```text
+w = 1.5 tanh(0.6 e_f tanh(network(s)) / 1.5)
+```
+
+This bounded multiplicative correction vanishes when the wind estimate is zero. It is a modeling choice for this reconstruction. The `--direct` variant predicts the three residual components directly. Both variants reuse one prediction across the horizon. The simulator passes the actor measurements from the preceding interval and excludes the true applied disturbance from its inputs.
+
+### Reward and constraints
+
+The [simulation loop](../src/consdred_smpc_ros/simulation.py) evaluates Eq. (12) with the diagonal weights in Section VI-A. The position, velocity, quaternion and angular velocity weights in $H_1$ are 0.025, 0.001, 0.0025 and 0.00001. Each control weight in $H_2$ is 0.000125. The reference uses the identity quaternion and zero angular velocity. The reward calculation aligns the quaternion signs.
+
+Each sampled step contributes one unit to each applicable constraint.
+
+1. The quadrotor leaves the position bounds $[0,6] \times [0,5.5] \times [0,2]$ m or its speed exceeds 12 m/s.
+2. The quadrotor enters the constrained unsafe zone in the reconstructed scenario.
+
+## Training protocol
+
+[train.py](../src/consdred_smpc_ros/train.py) uses the parameters in Table II and the sampling rates in Section VI-A.
+
+| Parameter | Setting |
+|---|---|
+| Actor and critic hidden layers | 2 layers of 32 neurons each |
+| Actor and critic learning rates | 0.001 each |
+| Discount factor | 0.998 |
+| Replay memory capacity | 1,000,000 transitions |
+| Minibatch size | 128 |
+| Training duration | 1,000 episodes of 200 learning steps |
+| State sampling for ConsDRED | 16 Hz |
+| MPC sampling period and horizon | 50 ms and 20 steps |
+
+Training samples each horizontal component of the external acceleration independently and uniformly from [−3, 3] m/s². The simulator integrates at 80 Hz and holds the latest output between updates of the 16 Hz estimator and 20 Hz controller. By default, each learning step collects 20 simultaneous transitions and performs one update after replay warm-up, for 9,994 updates in total. The paper does not specify this parallel update schedule.
+
+The default constraint limit $b_i=50$ follows the line in Fig. 3. The tolerance $\tau_c=5$ is one of the values in Fig. 4. The exploration noise has a standard deviation of 0.35 m/s². The target network update coefficient is 0.005.
+
+## Simulated trajectory tracking under programmatic external forces
+
+[scenario.py](../src/consdred_smpc_ros/scenario.py) specifies the reconstructed seven-waypoint trajectory in Fig. 2. A clamped cubic spline reaches the final waypoint at 11.9 s, followed by 0.6 s of hovering. The trajectory crosses the external disturbance zone twice. The zone spans `1.25 < y < 3.25` m. Within this band the constrained unsafe zone also satisfies `0.38 < x − y < 1.4` m.
+
+The simulator adds linear drag and acceleration noise with standard deviation 0.08 m/s². The wind estimator uses the observed change in velocity and integrated thrust. Its gain varies between 0.55 and 0.85, its measurement noise has standard deviation 0.12 m/s² and its low-pass filter coefficient is 0.35. These assumptions replace unavailable geometry and sensor records. The standalone simulator runs independently of Kino-JSS, RotorS and VID-Fusion.
+
+### Policy selection and evaluation
+
+The default training seed is 7. The validation wind and simulation seeds are 1000007 and 2000007. Every 20 episodes, the current actor runs on 48 fixed validation trajectories. The selection rule favors the highest mean reward among feasible candidates. If every candidate violates a limit, the rule minimizes the largest excess first. The default run selected the actor at episode 180.
+
+Evaluation disables exploration and parameter updates. The seeds for the three external forces are 3100001, 3100002 and 3100003. Controllers share the seed within each condition. Their trajectories determine when they enter the disturbance zone and how long the force acts.
+
+### Tracking metrics
+
+- **Successful flights.** A trajectory must stay above ground, keep its peak position error below 2 m and finish within 0.30 m of the destination. Table III, footnote 9, uses completion without a crash. The numerical thresholds and fixed duration are specific to this simulation.
+- **Tracking position error.** Each sample gives the Euclidean distance between the measured and reference positions. The per-trajectory RMSE uses 200 samples at 16 Hz. The `rmse_success` column averages over successful trajectories as in footnote 10. It is empty if none succeeded. The `rmse_all` column includes failed attempts.
+- **Accumulative tracking error.** The `sum_error` field sums the 200 distances. The sampling convention for the published accumulative error is unavailable. The fixed 12.5 s duration also precludes a comparison of operation times.
+- **Constrained return.** The `constraint` field sums the two undiscounted violation counts. The reconstructed zone geometry and task duration affect its comparability with the published “Cons. return” column.
+
+## Results across training variants
+
+The following RMSE values in meters include **all attempted trajectories**. The [README comparison](../README.md#simulated-trajectory-tracking-under-programmatic-external-forces) uses successful trajectories only. File prefixes `F1`, `F2` and `F3` correspond to the external forces $E_{f,1}$, $E_{f,2}$ and $E_{f,3}$ in Table III.
+
+| Controller or training variant | $E_{f,1}$ | $E_{f,2}$ | $E_{f,3}$ | Setting |
 |---|---:|---:|---:|---|
-| 主实验 | 0.1215 | 0.1744 | 0.2229 | 种子 7 |
-| 种子 11 | 0.1215 | 0.1744 | 0.2231 | 独立训练 |
-| 种子 23 | 0.1214 | 0.1741 | 0.2226 | 独立训练 |
-| 直接输出残差 | 0.2154 | 0.2535 | 0.2906 | 去掉乘性先验 |
-| 约束压力测试 | 0.2128 | 0.2579 | 0.3073 | b=0.1，τ=0 |
-| 仅风估计 | 0.1403 | 0.1818 | 0.2116 | 残差为零 |
-| 无补偿 SMPC | 0.3888 | 0.5238 | 0.7143 | F3 成功次数为 0/80 |
-| PD | 0.2594 | 0.3550 | 0.4550 | 带前馈和姿态环 |
+| ConsDRED-SMPC | 0.1215 | 0.1744 | 0.2229 | Seed 7 |
+| ConsDRED-SMPC | 0.1215 | 0.1744 | 0.2231 | Seed 11 |
+| ConsDRED-SMPC | 0.1214 | 0.1741 | 0.2226 | Seed 23 |
+| Direct residual prediction | 0.2154 | 0.2535 | 0.2906 | Multiplicative correction disabled |
+| Tighter constraint limit | 0.2128 | 0.2579 | 0.3073 | $b_i=0.1$, $\tau_c=0$ |
+| SMPC + wind estimate | 0.1403 | 0.1818 | 0.2116 | Wind estimator alone, zero residual |
+| SMPC | 0.3888 | 0.5238 | 0.7143 | No disturbance compensation, 0 of 80 successful flights under $E_{f,3}$ |
+| PD | 0.2594 | 0.3550 | 0.4550 | Proportional–derivative control with feedforward and an attitude loop |
 
-表中取所有尝试的平均 RMSE（m）。主实验的三组约束计数为 0、3.80、9.675，论文为 18、33、40。F2 和 F3 相较仅风估计的 1.81 和 6.83 次违规更多。对比未覆盖论文所有基线或表 V 实飞。不能据此声称复现了论文的 70% 提升。
+The mean violation counts for ConsDRED-SMPC were 0, 3.80 and 9.675. Table III reports constrained returns of 18, 33 and 40. Under the second and third external forces, SMPC with the wind estimate alone recorded fewer violations, averaging 1.81 and 6.83. This comparison excludes several published baselines and the real-world experiments in Table V. It cannot verify the reported 70% improvement over GP-SMPC.
 
-**不能从主实验推断约束优化的贡献。** 默认训练没有进入约束分支。单独将学习约束收紧到 0.1 后触发 5,947 次，但验证集平均违规仍高于 0.1。默认 MPC 的解析解也均满足采样约束。额外的 [MPC 测试](../results/active.csv) 中，将水平倾角对应的加速度上限收紧至 5 m/s²，三条轨迹分别有 4、7、30 个控制周期进入联合约束求解。在 4 m/s² 时为 27、26、90 次。3 m/s² 工况出现不可行，按批次记录失败。前两种情况以外的数字不参与主结果统计。
+### Constraint activation
 
-若要检验原实验的数值一致性，应固定原始轨迹时间戳、Gazebo 世界及风载荷、传感器估计和延迟、飞行器标定、训练转移点和统计脚本。在这些条件齐备前，重建结果只说明这里实现的闭环行为。
+The default run never entered the constraint-minimizing branch of Algorithm 2. Lowering the limit to 0.1 with zero tolerance triggered 5,947 constraint updates. The mean validation violation count still exceeded 0.1. See the [training records](../results/variants/stress-final/training.csv).
+
+In the default tracking experiment, the unconstrained optima satisfied the sampled MPC bounds. A separate [SADF-SMPC test](../results/active.csv) tightened the horizontal tilt-equivalent acceleration limit. At 5 m/s², the three trajectories required joint constrained optimization in 4, 7 and 30 control periods. At 4 m/s², the corresponding counts were 27, 26 and 90. The 3 m/s² batch encountered infeasible constraints. These tests are separate from the main evaluation.
+
+A numerical replication of the original experiments would require the time-stamped reference trajectories, Gazebo world and external force plugin, sensor estimates and delays, vehicle calibration, simulation-to-flight training schedule and metric definitions used in the paper.

@@ -83,7 +83,7 @@ def train(out, episodes=1000, batch=20, seed=7, tolerance=5.0, limit=50.0, direc
             )
             f.flush()
             print(
-                f"{start + b:4d} episodes, val reward {score[1]:.5f}, cost {val['constraint'].mean():.2f}, "
+                f"Episode {start + b:4d}, validation return {score[1]:.5f}, mean violations {val['constraint'].mean():.2f}, "
                 f"RMSE {val['rmse'].mean():.4f} {'*' if improved else ''}",
                 flush=True,
             )
@@ -96,8 +96,12 @@ if __name__ == "__main__":
     parser.add_argument("--episodes", type=int, default=1000)
     parser.add_argument("--batch", type=int, default=20, help="simultaneous episodes")
     parser.add_argument("--seed", type=int, default=7)
-    parser.add_argument("--tolerance", type=float, default=5.0)
-    parser.add_argument("--limit", type=float, default=50.0)
+    parser.add_argument(
+        "--tolerance", type=float, default=5.0, help="constraint tolerance tau_c in Algorithm 2"
+    )
+    parser.add_argument(
+        "--limit", type=float, default=50.0, help="constraint limit b_i in Algorithm 2"
+    )
     parser.add_argument(
         "--direct", action="store_true", help="plain tanh actor without wind-gain prior"
     )

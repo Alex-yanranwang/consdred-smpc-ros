@@ -1,10 +1,12 @@
-# ROS 1 集成说明
+# ROS 1 integration for ConsDRED-SMPC
 
-本次在 macOS 上完成独立训练和仿真，核对了 A-Framework 的 SO3Command、AuxCommand、PositionCommand 消息和模拟器源码，并以消息替身测试两种输出及输入过期行为。没有在 ROS Noetic、Gazebo、PX4 或真机上运行。这里的启动文件用于后续集成测试。
+This ROS Noetic catkin package connects the ConsDRED disturbance estimator and the SADF-SMPC trajectory tracker to [A-Framework-for-Robot-Autonomy](https://github.com/Alex-yanranwang/A-Framework-for-Robot-Autonomy).
 
-## 在已有 A-Framework 工作空间构建
+**Validation status.** The standalone experiments ran on macOS. The interface tests use message stubs to check both output modes and the handling of stale inputs. The message fields were checked against the framework's `SO3Command`, `AuxCommand` and `PositionCommand` definitions. ROS Noetic, Gazebo, PX4 and real-world flight tests remain unverified.
 
-将本包整个目录放入 [A-Framework-for-Robot-Autonomy](https://github.com/Alex-yanranwang/A-Framework-for-Robot-Autonomy) 的 src，确认工作空间中只有一个同名包。以下命令从工作空间根目录执行，所用 Python 要能同时导入 rospy 和 torch。
+## Build and run the simulation
+
+Place a single copy of this package in the workspace under `src/consdred_smpc_ros`. Use a Python interpreter that can import both `rospy` and `torch`. From the root of the catkin workspace, run the following commands.
 
 ```bash
 source /opt/ros/noetic/setup.bash
@@ -14,21 +16,35 @@ source devel/setup.bash
 roslaunch consdred_smpc_ros physics_demo.launch case:=1
 ```
 
-case 可取 1、2、3。该启动文件依赖 A-Framework 的 so3_quadrotor_simulator 和 quadrotor_msgs。它单独启动动力学模拟器、参考轨迹及风扰发布器和本控制节点。收到第一条控制消息后先悬停 2 s，再走重建航点，结束后持续发布终点参考。程序化风扰只发往模拟器的 force_disturbance 输入，单位 N。这里不含独立仿真的额外噪声和阻力模型，模拟器使用自身的动力学，不能直接套用 results 的实测数字。
+Set `case` to 1, 2 or 3 for the three programmatic external forces in Table III. The [launch file](../launch/physics_demo.launch) requires `so3_quadrotor_simulator` and `quadrotor_msgs`. It starts the quadrotor simulator, the reference trajectory and external force publisher, and the tracking controller. The reference holds the initial position for 2 s after the first control message, follows the reconstructed waypoints and then holds the final position.
 
-本机 A-Framework 快照中 planner/plan_manage/launch/simulator.xml 默认启用 poscmd_2_odom，物理模拟器和原 SO3 控制节点在注释块内。不要将该里程计直通节点与物理仿真同时启动。使用自己的规划器时单独加载 consdred_smpc_framework.launch，并检查 SO3 指令和里程计各自只有一个发布者。
+Only the simulator receives the applied force through `force_disturbance` in newtons. The controller estimates the disturbance from measurements. The ROS simulator uses its own dynamics. The [standalone results](../results/summary.csv) include a separate drag and noise model and do not describe the ROS experiment.
 
-## 输入和输出
+In the framework version examined here, `planner/plan_manage/launch/simulator.xml` enables `poscmd_2_odom` and comments out the dynamics simulator and the original SO3 nodelet. Running the command-to-odometry bridge alongside the dynamics simulator can bypass the tracking controller. When using an external planner, launch [consdred_smpc_framework.launch](../launch/consdred_smpc_framework.launch) separately and verify that odometry and SO3 commands each have one publisher.
 
-| 信号 | 约定 |
-|---|---|
-| /odom | nav_msgs/Odometry，位置、线速度为世界系，角速度为机体系。与 A-Framework 模拟器一致，其他里程计源应先确认速度坐标系 |
-| /pos_cmd 或 /pos_cmd_ref | quadrotor_msgs/PositionCommand，含世界系位置、速度、加速度和偏航角、角速度 |
-| /external_acceleration | wind_source 为 external 时必需，geometry_msgs/Vector3Stamped，世界系 m/s²。需要把 VID-Fusion 输出转换为这种约定 |
-| /consdred/debug/w_mean | 预测总外力，世界系 N |
-| /so3_cmd | 模拟器 SO3Command。世界系合力取 m 乘以指令加速度与重力补偿之和 |
-| /position_cmd | PositionCommand 接口，默认重映射到 /consdred/replay/position_cmd，仅用于记录回放 |
+## Topics and coordinate frames
 
-ROS 外环把姿态和推力控制交给下游，优化三轴平移双积分模型，使用当前规划指令的常加速度外推。节点在 20 Hz 调用推理，与独立实验中的 16 Hz 学习时钟不同。odometry 模式用已完成周期的速度差和上一指令估计外加速度。未提供外部风信号时也可选 none。指定权重不存在或不兼容将报错，显式空路径会停用网络。旧 27 维权重不兼容新 16 维观测。
+| Topic before remapping | Message | Meaning |
+|---|---|---|
+| `/odom` | `nav_msgs/Odometry` | Position and linear velocity in the world frame, angular velocity in the body frame. Check the velocity frame when changing odometry sources. |
+| `/pos_cmd` or `/pos_cmd_ref` | `quadrotor_msgs/PositionCommand` | Reference position, velocity and acceleration in the world frame, plus yaw and yaw rate |
+| `/external_acceleration` | `geometry_msgs/Vector3Stamped` | Wind estimate in the world frame (m/s²), required for `wind_source=external`. Convert VID-Fusion estimates to this convention before publishing. |
+| `/consdred/debug/w_mean` | `geometry_msgs/Vector3` | Estimated total external force in the world frame (N), combining the wind estimate and the ConsDRED residual |
+| `/so3_cmd` | `quadrotor_msgs/SO3Command` | Desired attitude and world-frame force. The node adds gravity compensation to the commanded acceleration and multiplies by mass. |
+| `/position_cmd` | `quadrotor_msgs/PositionCommand` | Replay output, remapped to `/consdred/replay/position_cmd` by default |
 
-原来的在线探索、复制经验、PD 静默降级和取 Path 首点的参考回退已移除。只接受 PositionCommand 参考。输入过期、无解或数值错误时节点不发布本次指令。下游可能继续保持上一指令，停止发布本身不构成飞行保护。实飞接口名称沿用原仓，默认隔离于 px4ctrl。未经整机标定、时延和故障保护验证，不应用本次仿真权重控制真机。
+## Controller and estimator settings
+
+The ROS outer loop solves a translational double-integrator model on each axis. It extrapolates the planner reference at constant acceleration and leaves attitude and thrust control to the downstream controller. The node runs inference at 20 Hz. The standalone simulator samples ConsDRED at 16 Hz.
+
+- `odometry` estimates external acceleration from the observed velocity change and the preceding acceleration command.
+- `external` consumes a time-stamped wind estimate from the topic above.
+- `none` sets the wind estimate to zero.
+
+An empty checkpoint path disables the actor. A missing or incompatible checkpoint raises an error. The current policy takes a 16-dimensional observation. Earlier 27-dimensional policies are incompatible.
+
+## Replay and operating limits
+
+The node accepts `PositionCommand` references and performs inference without exploration or online training. It withholds the current command if inputs are stale, the optimization problem is infeasible or a numerical error occurs. A downstream controller may continue applying its last command.
+
+The [realflight launch file](../launch/consdred_smpc_realflight.launch) retains the original interface name and routes output to a separate replay topic by default. The supplied simulation weights have not been validated for flight. Vehicle calibration, timing and failsafe behavior require independent verification before any hardware deployment.

@@ -1,4 +1,4 @@
-"""Algorithm 2, continuous deterministic actor with quantile TD evaluation."""
+"""ConsDRED (Algorithm 2) with a deterministic actor and distributional TD learning."""
 
 import copy
 from dataclasses import asdict, dataclass
@@ -113,7 +113,7 @@ class Agent:
 def load_actor(path):
     data = torch.load(path, map_location="cpu", weights_only=True)
     if data["format"] != 1:
-        raise ValueError("Expected ConsDRED 16-state actor v1")
+        raise ValueError("Expected a ConsDRED v1 actor with a 16-dimensional observation")
     cfg = Config(**data["config"])
     actor = Actor(cfg.width, cfg.residual_limit, cfg.gain_bound)
     actor.load_state_dict(data["actor"])

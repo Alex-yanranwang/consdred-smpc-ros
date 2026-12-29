@@ -1,4 +1,4 @@
-"""One decoupled axis of the hover-linearized SADF problem (Eqs. 2, 9-11)."""
+"""Simplified Affine Disturbance Feedback (SADF) for one linearized axis (Eqs. 2, 9-11)."""
 
 from dataclasses import dataclass
 
