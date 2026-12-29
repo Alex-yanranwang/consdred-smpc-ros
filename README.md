@@ -52,6 +52,12 @@ The validation rule selected seed 11 after 1,000 episodes and 199,873 updates. T
 
 The comparison file includes the reported means and variances for all available rows. Missing simulations and undefined statistics are blank. The accumulated error and constrained return columns are proxies because the original accumulation rules are unavailable. The additional SMPC + wind estimate baseline uses a velocity and thrust observer. The results do not establish gains over GP-SMPC, constraint convergence or real-world performance.
 
+## Additional Table III evidence
+
+The [evidence report](results/evidence.html) and [methods](docs/evidence.md) cover 6,820 synthetic flight records, including repeated controls and paired comparisons. They separate digitized curves from the IEEE paper, independent error scales from the VID-Fusion roped flight, and new simulations. None of twelve settings for the validation-selected actor reproduced all three success counts and position RMSEs. All simulated failures were timeouts.
+
+[Observer experiments](results/holdout/summary.csv) · [Timing experiments](results/timing/summary.csv) · [Training diagnostics](results/holdout/training_checks.csv) · [Table III arithmetic](results/holdout/paper_reductions.csv) · [Checksums](results/evidence.sha256)
+
 ## Independent runs
 
 Run a single training seed and evaluate its final checkpoint with the same three external forces.

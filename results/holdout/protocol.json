@@ -1,0 +1,66 @@
+{
+  "kind": "Synthetic observer sensitivity study",
+  "sources": [
+    "https://arxiv.org/pdf/2011.03993#page=5",
+    "https://doi.org/10.1109/TASE.2024.3432405"
+  ],
+  "external_forces_mps2": [
+    [
+      0.0,
+      3.0,
+      0.0
+    ],
+    [
+      -3.0,
+      3.0,
+      0.0
+    ],
+    [
+      -4.0,
+      4.0,
+      0.0
+    ]
+  ],
+  "counts": [
+    60,
+    80,
+    80
+  ],
+  "hz": 16,
+  "plant_seed_plus_case": 4100000,
+  "sensor_seed_plus_case": 5100000,
+  "axis_scales_mps2": [
+    0.488,
+    0.751,
+    0.442
+  ],
+  "memory": {
+    "white": 0.0,
+    "filtered": 0.65,
+    "bias": 1.0
+  },
+  "selected": "seed11",
+  "actors_sha256": {
+    "seed7": "26fbe915501bbf8da9c2e4fbe4d781016494015d5d753d1b89fcad5d2f4d66ca",
+    "seed11": "7efd7da5d4a6f4a6af4d6035e6177dd5b23b6453d823744d51050b7cc11e7067",
+    "seed23": "254232de80bfce5d80ef3006b278912af38f2bdbf08117c381f9a7eb73061858",
+    "adam7": "6bd6a7b253f467fdea5ffb5904a92413245b68e227b46650a2c4a731c65a8ce0",
+    "adam11": "2891883533b69ac0b84a0350fc6ad6ade658f9c731eababe2d6c50dcf8964a3a",
+    "adam23": "1cff3d4b3a468be4327e86e1097bb9c8151f8cf4b6a771073e4de63597021ad8"
+  },
+  "solver": "ACADOS dense HPIPM",
+  "columns": [
+    "x",
+    "y",
+    "z",
+    "speed",
+    "ex",
+    "ey",
+    "ez"
+  ],
+  "python": "3.12.16",
+  "numpy": "2.6.0",
+  "scipy": "1.18.1",
+  "torch": "2.9.1",
+  "acados_retries": 0
+}

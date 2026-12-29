@@ -66,7 +66,18 @@ class Simulator:
         self.ctrl = FlightController()
 
     def run(
-        self, winds, seed, mode="consdred", policy=None, train=None, trace=False, record=None
+        self,
+        winds,
+        seed,
+        mode="consdred",
+        policy=None,
+        train=None,
+        trace=False,
+        record=None,
+        *,
+        observer=None,
+        telemetry=None,
+        force_gate=None,
     ):
         if train is not None and len(winds) != 1:
             raise ValueError("Algorithm 2 uses one transition per update")
@@ -74,7 +85,12 @@ class Simulator:
         b = len(winds)
         if mode not in ("consdred", "pd", "smpc", "observer"):
             raise ValueError("unknown controller")
-        observer = WindObserver(b, rng)
+        if observer is None:
+            observer = WindObserver(b, rng)
+        if telemetry is not None:
+            trajectory = []
+            first_strike = np.zeros(b, dtype=int)
+            actual_dv = np.zeros((b, 3))
         motors = Rotors(b, 1 / 80)
         learning = train is not None
         ticks = TICKS if learning else len(GRID) - 1
@@ -112,7 +128,10 @@ class Simulator:
                 hits += active & running
             if tick % 5 == 0:
                 r = reward(x, target(np.tile(REF[tick], (b, 1))), cmd)
-            external = winds * disturbance_zone(x[:, :3])[:, None]
+            if force_gate is None:
+                external = winds * disturbance_zone(x[:, :3])[:, None]
+            else:
+                external = winds * force_gate[tick]
             external = external + rng.normal(0, 0.08, (b, 3)) - 0.06 * x[:, 3:6]
             applied = motors.step(cmd)
             # Specific thrust inferred from attitude and collective thrust.
@@ -124,6 +143,9 @@ class Simulator:
             peak = np.where(running, np.maximum(peak, err), peak)
             # Ground strike or inversion is the collapse proxy, independent of RMSE.
             crashed |= running & ((x[:, 2] <= 0) | ((x[:, 7:9] ** 2).sum(1) >= 0.5))
+            if telemetry is not None:
+                actual_dv += external / 80
+                first_strike[(first_strike == 0) & crashed] = tick + 1
             if trace and running[0]:
                 history.append(
                     np.r_[
@@ -142,6 +164,18 @@ class Simulator:
                 )
             if (tick + 1) % 5 == 0:
                 observer.sample(x[:, 3:6] - v_old, known_dv, 1 / 16)
+                if telemetry is not None:
+                    # The estimate just produced is available only to future control steps.
+                    trajectory.append(
+                        np.column_stack(
+                            (
+                                x[:, :3],
+                                np.linalg.norm(x[:, 3:6], axis=1),
+                                observer.estimate - actual_dv * RATE,
+                            )
+                        )
+                    )
+                    actual_dv.fill(0.0)
                 v_old = x[:, 3:6].copy()
                 known_dv.fill(0.0)
                 g = violations(x)
@@ -178,6 +212,9 @@ class Simulator:
         if record is not None:
             record["error"] = errors.T.copy()
             record["violations"] = np.stack(counts, axis=1)
+        if telemetry is not None:
+            telemetry["trajectory"] = np.stack(trajectory, axis=1)
+            telemetry["strike_tick"] = first_strike
         if not np.isfinite(x).all():
             raise FloatingPointError("nonfinite trajectory")
         if learning:

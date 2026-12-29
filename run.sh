@@ -16,11 +16,14 @@ action=${1:-eval}
 if [ "$#" -gt 0 ]; then shift; fi
 case "$action" in
     eval) exec "$py" -m consdred_smpc_ros.evaluate "$@" ;;
+    holdout) exec "$py" -m consdred_smpc_ros.holdout "$@" ;;
+    timing) exec "$py" -m consdred_smpc_ros.timing "$@" ;;
+    audit) exec "$py" -m consdred_smpc_ros.audit "$@" ;;
     train) exec "$py" -m consdred_smpc_ros.train "$@" ;;
     test) exec "$py" -m pytest -q "$@" ;;
     sensitivity) exec "$py" -m consdred_smpc_ros.sensitivity "$@" ;;
     stress) exec "$py" -m consdred_smpc_ros.stress "$@" ;;
     report) exec "$py" -m consdred_smpc_ros.report "$@" ;;
     reproduce) exec "$py" -m consdred_smpc_ros.reproduce "$@" ;;
-    *) echo "Usage: ./run.sh [eval|train|test|stress|sensitivity|report|reproduce]" >&2; exit 2 ;;
+    *) echo "Usage: ./run.sh [eval|holdout|timing|audit|train|test|stress|sensitivity|report|reproduce]" >&2; exit 2 ;;
 esac

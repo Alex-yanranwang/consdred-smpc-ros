@@ -1,0 +1,88 @@
+{
+  "5": {
+    "sha256": "71475ba8817c6bfc2865d1753be288fa0afd0fa77b8c911f1e7a4ae5ada7f04c",
+    "size": [
+      4127,
+      2394
+    ],
+    "x_ticks": [
+      279,
+      961.5,
+      1644,
+      2328,
+      3011,
+      3695
+    ],
+    "force_panel": [
+      165,
+      455
+    ],
+    "y_zero": 2179,
+    "y_top": 1888,
+    "full_scale_m": 1.6,
+    "legend_bottom": 2095,
+    "role": "summary curve",
+    "disturbance_columns": [
+      [
+        1084,
+        2457
+      ],
+      [
+        3012,
+        3865
+      ]
+    ],
+    "x_intercept_px": 278.38095238095195,
+    "x_step_px": 3.416071428571428,
+    "grid_points": 1100,
+    "missing_nearest_column": 4,
+    "meters_per_pixel": 0.005498281786941581,
+    "rms_of_trace_m": 0.14228842929719174,
+    "lower_two_px_m": 0.13283574760815742,
+    "upper_two_px_m": 0.15194902830217333,
+    "alternative_mask_rms_m": 0.14226138795010349
+  },
+  "6": {
+    "sha256": "99a65231e37146fdc670f59133818671dd611a3a149b741a0a2740b76f8b92d1",
+    "size": [
+      4003,
+      2360
+    ],
+    "x_ticks": [
+      309,
+      963,
+      1618.5,
+      2274.5,
+      2929.5,
+      3585.5
+    ],
+    "force_panel": [
+      202,
+      718
+    ],
+    "y_zero": 2153,
+    "y_top": 1637,
+    "full_scale_m": 1.0,
+    "legend_bottom": 2014,
+    "role": "one flight",
+    "disturbance_columns": [
+      [
+        1064,
+        2380
+      ],
+      [
+        2928,
+        3749
+      ]
+    ],
+    "x_intercept_px": 308.2380952380943,
+    "x_step_px": 3.276857142857142,
+    "grid_points": 1100,
+    "missing_nearest_column": 0,
+    "meters_per_pixel": 0.001937984496124031,
+    "rms_of_trace_m": 0.16835975654032687,
+    "lower_two_px_m": 0.16538388382164732,
+    "upper_two_px_m": 0.1713716210110702,
+    "alternative_mask_rms_m": 0.16831296733642806
+  }
+}

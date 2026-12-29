@@ -1,0 +1,33 @@
+{
+  "kind": "Synthetic timing sensitivity study",
+  "seed_plus_case": 3100000,
+  "crossed_plant_seed_plus_case": 4100000,
+  "crossed_sensor_seed_plus_case": 5100000,
+  "crossed_axis_scales_mps2": [
+    0.488,
+    0.751,
+    0.442
+  ],
+  "crossed_memory": {
+    "white": 0.0,
+    "filtered": 0.65,
+    "bias": 1.0
+  },
+  "actor_sha256": "7efd7da5d4a6f4a6af4d6035e6177dd5b23b6453d823744d51050b7cc11e7067",
+  "bands_sha256": "686c77ed83470f9fc9141dda7fdce305755bd9d325a471f3cca58b63f7cb7de5",
+  "transitions_at_80_hz": {
+    "time": [
+      202,
+      550,
+      693,
+      909
+    ],
+    "arc": [
+      205,
+      577,
+      684,
+      837
+    ]
+  },
+  "solver": "ACADOS dense HPIPM"
+}

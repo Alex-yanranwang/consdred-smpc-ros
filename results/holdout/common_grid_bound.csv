@@ -1,0 +1,4 @@
+case,successes,sum_second_moment_upper,rmse_second_moment_lower,max_possible_common_samples,possible_1100_by_bound
+1,53,32.080625,0.07455330188679245,430,False
+2,67,99.72602500000002,0.11378619402985075,876,False
+3,69,145.47522500000002,0.14969166666666667,971,False
